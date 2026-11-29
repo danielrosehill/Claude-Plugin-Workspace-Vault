@@ -21,6 +21,12 @@ Not covered by the docs (as of 2026-11-13; rechecked 2026-11-29): a home for use
 uninstall, can be version-controlled, and works with agents other than Claude Code. Writing to
 `~/.claude` in general isn't addressed either.
 
+Requested upstream (2026-11-29): [anthropics/claude-code#112985](https://github.com/anthropics/claude-code/issues/112985).
+It asks for uninstall to keep plugin data by default (or at least warn), a plugin backup folder with
+restore on reinstall, a `PluginUninstall` hook, and a user-level `pluginDataRoot`. Uninstall has no
+lifecycle hook today: the hooks reference lists none (checked 2026-11-29). If any of these ship,
+re-run `check-guidance` and revisit the `anthropic` pattern's warning.
+
 ## How the standard maps onto it
 
 Each kind of data has exactly one home:

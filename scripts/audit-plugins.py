@@ -35,7 +35,9 @@ SECRET = [
     (r"\bop://(?![<$.]|vault/|Vault/|VAULT/)[^\s\"'`)]+", "1Password secret reference"),
 ]
 WRITE_ROOT = [
-    r"(>>?|tee\s+(-a\s+)?|mkdir\s+-p\s+|cp\s+[^\n]*\s|mv\s+[^\n]*\s|touch\s+)\"?\$\{?CLAUDE_PLUGIN_ROOT",
+    r"(>>?|tee\s+(-a\s+)?|mkdir\s+-p\s+|touch\s+)\"?\$\{?CLAUDE_PLUGIN_ROOT",
+    # cp/mv only when the plugin root is the destination (last argument), not the source
+    r"\b(cp|mv)\s+(-\w+\s+)*[^\s;&|]+\s+\"?\$\{?CLAUDE_PLUGIN_ROOT\}?[^\s;&|`]*\"?\s*($|[;&|`)])",
     r"open\([^)]*CLAUDE_PLUGIN_ROOT[^)]*['\"][wa]",
     r"write_text\([^)]*\)\s*#?.*CLAUDE_PLUGIN_ROOT",
 ]
@@ -44,6 +46,17 @@ LEGACY = re.compile(r"~/\.claude-plugins/|\.claude/plugins-data|\$HOME/\.claude-
 HOMEPATH = re.compile(r"/home/[a-z_][a-z0-9_-]*/|/Users/[A-Za-z][\w.-]*/")
 URL = re.compile(r"https?://\S+")
 NAME_OK = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+# ~/.local/share/<x> that belongs to a desktop or tool, not to a plugin's user data.
+XDG_SYSTEM = ("claude-plugins|uv|fonts|applications|icons|konsole|kxmlgui5|plasma|kservices5|"
+              "Trash|flatpak|keyrings|mime|gnome-shell|nautilus|systemd|pipx|nvim|containers|"
+              "docker|recently-used\.xbel|zoxide|direnv|pnpm|virtualenv|man|bash-completion|"
+              "sounds|themes|color-schemes|desktop-directories|MacroDeck|kwalletd|dbus-1")
+XDG_OTHER = re.compile(rf"(\.local/share|XDG_DATA_HOME[^/\s]*\}}?)/(?!({XDG_SYSTEM})\b)[\w.-]+")
+# Rules that make up the storage standard (--rules storage).
+STORAGE_RULES = {"writes-plugin-root", "touches-dot-claude", "legacy-location", "hardcoded-home-path",
+                 "user-content-in-plugin-data", "nonstandard-data-dir", "no-load-step",
+                 "no-data-storage-section", "no-setup-skill", "resolver-incomplete",
+                 "unresolvable-placeholder"}
 
 
 def frontmatter(text):
@@ -103,6 +116,8 @@ def audit_plugin(root, terms, public, allowed=()):
             add("manifest-invalid", "error", ".claude-plugin/plugin.json", detail=str(e)[:120])
     corpus = {p: p.read_text(errors="replace") for p in files(root)}
     uses_overlay = any(re.search(r"claude-user-data|profile\.env|CLAUDE_USER_DATA|plugin-data\.env|overlay-paths\.sh", t) for t in corpus.values())
+    pname = re.escape(manifest.get("name") or root.name)
+    own_dir = re.compile(rf"(~|\$HOME|\$\{{HOME\}}|XDG_CONFIG_HOME[^/\s]*\}}?)/(\.config/)?\.?{pname}\b", re.I)
     term_res = [(t, re.compile(r"(?<![\w@.])" + re.escape(t) + r"(?![\w])", re.I)) for t in terms]
     for p, text in corpus.items():
         rel = str(p.relative_to(root))
@@ -123,6 +138,9 @@ def audit_plugin(root, terms, public, allowed=()):
                 add("touches-dot-claude", psev("warn"), rel, i, line.strip()[:120])
             if HOMEPATH.search(line):
                 add("hardcoded-home-path", psev("warn"), rel, i, line.strip()[:120])
+            if own_dir.search(line) or (XDG_OTHER.search(line) and "claude-plugins" not in line):
+                add("nonstandard-data-dir", "info" if re.search(r"(?i)legacy|migrat|moved?|superseded", line)
+                    else psev("warn"), rel, i, line.strip()[:120])
             if "CLAUDE_PLUGIN_DATA" in line and re.search(r"profile\.env|templates/|notes", line):
                 add("user-content-in-plugin-data", psev("warn"), rel, i, line.strip()[:120])
             if not is_license and rel != ".claude-plugin/plugin.json":
@@ -208,6 +226,8 @@ def main():
     a.add_argument("--personal-terms")
     a.add_argument("--visibility", action="store_true")
     a.add_argument("--only")
+    a.add_argument("--rules", choices=["all", "storage"], default="all",
+                   help="storage: only the data-storage rules (align-storage skill)")
     a.add_argument("--assume-public", action="store_true", help="treat --plugin targets as public")
     o = a.parse_args()
     terms, allowed = [], []
@@ -269,12 +289,16 @@ def main():
         if t["name"].endswith("-private") and base in listed:
             f.append({"rule": "parallel-private-plugin", "severity": "info",
                       "detail": f"{base} exists; consider moving the particulars to its overlay"})
+        if o.rules == "storage":
+            f = [x for x in f if x["rule"] in STORAGE_RULES]
         sev = {x["severity"] for x in f}
         leak = public and any(x["rule"] in ("personal-term", "secret-value") and x["severity"] == "error" for x in f)
         if leak:
             r["class"] = "leak"
         elif "error" in sev or "warn" in sev:
             r["class"] = "fix"
+        elif o.rules == "storage":
+            r["class"] = "conforming"
         elif public is False and terms and not any(x["rule"] == "personal-term" for x in f):
             r["class"] = "candidate-public"
         else:
