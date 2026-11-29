@@ -102,7 +102,7 @@ def audit_plugin(root, terms, public, allowed=()):
         except ValueError as e:
             add("manifest-invalid", "error", ".claude-plugin/plugin.json", detail=str(e)[:120])
     corpus = {p: p.read_text(errors="replace") for p in files(root)}
-    uses_overlay = any(re.search(r"claude-user-data|profile\.env|CLAUDE_USER_DATA", t) for t in corpus.values())
+    uses_overlay = any(re.search(r"claude-user-data|profile\.env|CLAUDE_USER_DATA|plugin-data\.env|overlay-paths\.sh", t) for t in corpus.values())
     term_res = [(t, re.compile(r"(?<![\w@.])" + re.escape(t) + r"(?![\w])", re.I)) for t in terms]
     for p, text in corpus.items():
         rel = str(p.relative_to(root))
@@ -166,8 +166,12 @@ def audit_plugin(root, terms, public, allowed=()):
     if uses_overlay:
         if not ({"setup", "onboard", "configure"} & names):
             add("no-setup-skill", "warn")
+        if not any("plugin-data.env" in t for t in corpus.values()):
+            add("resolver-incomplete", "warn", detail="overlay used but the user's pattern preference (~/.config/plugin-data.env) is never consulted; copy reference/overlay-paths.sh")
         if not any("CLAUDE_USER_DATA" in t for t in corpus.values()):
             add("resolver-incomplete", "warn", detail="overlay used but $CLAUDE_USER_DATA is never consulted")
+        if any("${WORKSPACE:" in t for t in corpus.values()):
+            add("unresolvable-placeholder", "warn", detail="${WORKSPACE:...} is not substituted by Claude Code; resolve the data folder with overlay-paths.sh")
     return manifest, uses_overlay, len(skills), f
 
 

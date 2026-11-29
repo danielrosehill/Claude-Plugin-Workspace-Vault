@@ -18,9 +18,12 @@ style preference.
 
 - [ ] A `setup` skill writes `profile.env`, asking only for what it cannot detect
 - [ ] Every skill has the load step at the top and a `## Data storage` section
-- [ ] The resolver follows the order: `$<PLUGIN>_HOME`, `$CLAUDE_USER_DATA/<plugin>/`,
-      `~/.claude-user-data/<plugin>/` if that root exists, the XDG `claude-plugins` root
-      if it exists, then `~/.claude-user-data/<plugin>/`
+- [ ] The resolver follows the order in [overlay.md](overlay.md#where-it-lives): `$<PLUGIN>_HOME`,
+      `userConfig` `data_dir`, `<PLUGIN>_DATA_DIR` and then `PLUGIN_DATA_PATTERN` from
+      `~/.config/plugin-data.env` (with `$CLAUDE_USER_DATA` between them), then the no-preference fallback.
+      Copying [reference/overlay-paths.sh](../reference/overlay-paths.sh) satisfies this
+- [ ] Skills call the resolver from their text with `CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}"` and
+      `PLUGIN_DATA_OVERRIDE="${user_config.data_dir}"`, so Claude Code's values reach it
 - [ ] Every `profile.env` key is documented: name, skills that use it, default
 - [ ] A first run works with no overlay
 - [ ] Formats are looked up overlay first, by name; built-ins are read in place

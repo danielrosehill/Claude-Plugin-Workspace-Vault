@@ -23,10 +23,15 @@ Resolved, first match wins:
 
 ```
 1. $<PLUGIN>_HOME
-2. $CLAUDE_USER_DATA/<plugin>/
-3. ~/.claude-user-data/<plugin>/                              if ~/.claude-user-data exists
-4. ${XDG_DATA_HOME:-~/.local/share}/claude-plugins/<plugin>/  if that root exists
-5. ~/.claude-user-data/<plugin>/                              default
+2. userConfig data_dir (passed in as PLUGIN_DATA_OVERRIDE)
+3. <PLUGIN>_DATA_DIR                      in ~/.config/plugin-data.env
+4. $CLAUDE_USER_DATA/<plugin>/
+5. PLUGIN_DATA_PATTERN                    in ~/.config/plugin-data.env
+     overlay   ${PLUGIN_DATA_ROOT:-~/.claude-user-data}/<plugin>/
+     xdg       ${XDG_DATA_HOME:-~/.local/share}/claude-plugins/<plugin>/
+     anthropic ${CLAUDE_PLUGIN_DATA}      (deleted on uninstall)
+     custom    $PLUGIN_DATA_ROOT/<plugin>/
+6. ~/.claude-user-data/<plugin>/ if that root exists, the XDG root if it exists, else ~/.claude-user-data/<plugin>/
 ```
 
 The plugin name is the plugin's own, so two plugins cannot collide. Every skill reads the

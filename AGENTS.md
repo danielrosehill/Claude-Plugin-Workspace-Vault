@@ -39,11 +39,18 @@ Unsure? Ask which clock it runs on: replaced on update (plugin), true about the 
 
 First match wins:
 
-1. `$<PLUGIN>_HOME`
-2. `$CLAUDE_USER_DATA/<plugin>/`
-3. `~/.claude-user-data/<plugin>/` if `~/.claude-user-data` exists
-4. `${XDG_DATA_HOME:-~/.local/share}/claude-plugins/<plugin>/` if that root exists
-5. `~/.claude-user-data/<plugin>/`
+1. `$<PLUGIN>_HOME`: explicit override for this plugin
+2. the plugin's `userConfig` `data_dir`, if the user set one in Claude Code's install dialog
+3. `<PLUGIN>_DATA_DIR` in the preference file: this plugin, recorded
+4. `$CLAUDE_USER_DATA/<plugin>/`: a shared root from the environment
+5. the user's **default pattern**, `PLUGIN_DATA_PATTERN` in the preference file
+   (`overlay`, `xdg`, `anthropic` or `custom`; see [docs/overlay.md](docs/overlay.md#choosing-a-pattern))
+6. no preference recorded: `~/.claude-user-data/<plugin>/` if `~/.claude-user-data` exists,
+   `${XDG_DATA_HOME:-~/.local/share}/claude-plugins/<plugin>/` if that root exists,
+   else `~/.claude-user-data/<plugin>/` (the default; the setup skill creates it)
+
+The preference file is `${XDG_CONFIG_HOME:-~/.config}/plugin-data.env`, one per user, shared by
+every plugin and agent.
 
 Never `${CLAUDE_PLUGIN_ROOT}`. Never `${CLAUDE_PLUGIN_DATA}` or anything else under
 `~/.claude`: Claude Code deletes the data directory on uninstall, and user content must

@@ -8,19 +8,59 @@ skills read it every time they run.
 
 Stop at the first match:
 
-1. `$<PLUGIN>_HOME`: an explicit override for this plugin.
-2. `$CLAUDE_USER_DATA/<plugin>/`: a shared user-data root, if the variable is set.
-3. `~/.claude-user-data/<plugin>/`, if `~/.claude-user-data` exists.
-4. `${XDG_DATA_HOME:-~/.local/share}/claude-plugins/<plugin>/`, if that `claude-plugins`
-   root exists.
-5. `~/.claude-user-data/<plugin>/`: the default. The setup skill creates it.
+1. `$<PLUGIN>_HOME`: explicit override for this plugin
+2. the plugin's `userConfig` `data_dir`, if the user set one in Claude Code's install dialog
+3. `<PLUGIN>_DATA_DIR` in the preference file: this plugin, recorded
+4. `$CLAUDE_USER_DATA/<plugin>/`: a shared root from the environment
+5. the user's **default pattern**, `PLUGIN_DATA_PATTERN` in the preference file
+   (`overlay`, `xdg`, `anthropic` or `custom`; see [docs/overlay.md](#choosing-a-pattern))
+6. no preference recorded: `~/.claude-user-data/<plugin>/` if `~/.claude-user-data` exists,
+   `${XDG_DATA_HOME:-~/.local/share}/claude-plugins/<plugin>/` if that root exists,
+   else `~/.claude-user-data/<plugin>/` (the default; the setup skill creates it)
+
+The preference file is `${XDG_CONFIG_HOME:-~/.config}/plugin-data.env`, one per user, shared by
+every plugin and agent.
 
 `<PLUGIN>` is the plugin name in upper case with hyphens as underscores, or a shorter
 prefix the plugin documents (typst-document-generator uses `TYPST_DOCGEN_HOME`).
 
-Not `${CLAUDE_PLUGIN_DATA}`: Claude Code deletes that directory on uninstall and keys it by
-marketplace, while the overlay holds what the user wrote. Caches belong there, but the overlay
-doesn't. See [anthropic-alignment.md](anthropic-alignment.md).
+### Choosing a pattern
+
+Users differ on where their data should live, so the standard doesn't impose one: the user
+picks a **default pattern once**, it is recorded in the preference file, and every plugin
+follows it. Any plugin can still be pointed elsewhere (rules 1–3).
+
+| Pattern | Folder | Survives uninstall | Notes |
+|---|---|---|---|
+| `overlay` (recommended) | `${PLUGIN_DATA_ROOT:-~/.claude-user-data}/<plugin>/` | yes | One root for all plugins: back it up or `git init` it once. Outside `~/.claude`, so it works with any agent |
+| `xdg` | `${XDG_DATA_HOME:-~/.local/share}/claude-plugins/<plugin>/` | yes | The Linux convention for user data |
+| `anthropic` | `${CLAUDE_PLUGIN_DATA}` = `~/.claude/plugins/data/<plugin>-<marketplace>/` | **no** | Claude Code's own per-plugin folder. Zero setup, but deleted on uninstall (unless `--keep-data`), keyed by marketplace, Claude Code only |
+| `custom` | `$PLUGIN_DATA_ROOT/<plugin>/` | yes | Any root: a synced folder, a private repo clone |
+
+The preference file, `${XDG_CONFIG_HOME:-~/.config}/plugin-data.env`:
+
+```sh
+# Where agent plugins keep my data: overlay | xdg | anthropic | custom
+PLUGIN_DATA_PATTERN=overlay
+# Root for overlay (default ~/.claude-user-data) or custom (required)
+PLUGIN_DATA_ROOT=~/.claude-user-data
+# Per-plugin exceptions: <PLUGIN>_DATA_DIR=<folder>
+# TYPST_DOCUMENT_GENERATOR_DATA_DIR=~/work/typst-profile
+```
+
+It sits in `~/.config`, not in any agent's folder, because the choice belongs to the user,
+not to one harness. The `public-private-overlay` `setup` skill writes it; a plugin's own
+setup skill offers to run that choice when the file is missing and otherwise never asks.
+Resolvers read it as `KEY=value` lines and never execute it.
+
+Changing the pattern later doesn't move anything. The setup skill offers to move each
+plugin's existing folder to the new location.
+
+**Why `overlay` is recommended over `anthropic`.** `${CLAUDE_PLUGIN_DATA}` is the right home
+for caches (see [anthropic-alignment.md](anthropic-alignment.md)), but user-authored content
+in it is lost when the plugin is uninstalled, moves when the plugin changes marketplace, and
+is invisible to other agents. It is offered because it is Anthropic's designated location and
+some users prefer zero setup; the setup skill states the trade-off when it's chosen.
 
 Ship a small script that prints the resolved folder and the rule that picked it, so a
 user can see why the plugin is reading where it is. A generic one is in

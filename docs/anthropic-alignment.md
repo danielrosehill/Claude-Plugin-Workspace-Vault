@@ -17,7 +17,7 @@ skill re-reads those pages, shows what changed, and updates this page first, the
 | Skill size and shape | "Keep the `SKILL.md` body under 500 lines." References one level deep. A table of contents for reference files over 100 lines. `name` at most 64 characters, lowercase letters, digits and hyphens, without "anthropic" or "claude". `description` at most 1,024 characters, written in the third person, saying what the skill does and when to use it, key use case first | [best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices), [skills](https://code.claude.com/docs/en/skills.md) |
 | Marketplace versions | "The manifest's `version` overrides the entry's." A pinned version keeps users on the cached copy until the string changes. Leave `version` out of both to track commits | [marketplace reference](https://code.claude.com/docs/en/plugins/marketplace-reference.md) |
 
-Not covered by the docs (as of 2026-11-13): a home for user-authored content that outlives an
+Not covered by the docs (as of 2026-11-13; rechecked 2026-11-29): a home for user-authored content that outlives an
 uninstall, can be version-controlled, and works with agents other than Claude Code. Writing to
 `~/.claude` in general isn't addressed either.
 
@@ -45,25 +45,37 @@ one consistent root outside `~/.claude` also lets one private repository (`git i
 dialog. Notes, templates and lists don't fit, and the values aren't visible to other agents.
 Use `userConfig` for the handful of values the plugin can't run without, and for secrets.
 
-## Optional: let `userConfig` point at the overlay
+## `userConfig` points at the data folder
 
-A plugin can declare a `directory` option so the install dialog shows where the overlay
-is and lets the user move it:
+Every plugin that keeps user data declares one optional `directory` option, so Claude Code's
+install dialog (and `/config`) shows the user where the data goes and lets them move it:
 
 ```json
 "userConfig": {
-  "overlay_dir": {
+  "data_dir": {
     "type": "directory",
-    "title": "Settings folder",
-    "description": "Private folder for your profile, notes and templates. Leave empty for ~/.claude-user-data/<plugin>/",
+    "title": "Data folder",
+    "description": "Your own settings and notes for this plugin. Leave empty to follow your default pattern (~/.config/plugin-data.env), else ~/.claude-user-data/<plugin>/",
     "required": false
   }
 }
 ```
 
-The resolution order then starts with `${user_config.overlay_dir}` when it is set, before
-`$<PLUGIN>_HOME`. This is **not yet verified** in a released plugin. Before relying on it,
-check what an unset option substitutes in skill content.
+Plugin variables are substituted in skill text but are **not** in the Bash tool's environment,
+so skills pass them to the resolver explicitly:
+
+```bash
+CLAUDE_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" PLUGIN_DATA_OVERRIDE="${user_config.data_dir}" \
+  bash "${CLAUDE_PLUGIN_ROOT}/scripts/overlay-paths.sh" dir
+```
+
+The resolver ignores a value that is empty or still contains `${` (unset option, or another
+agent that doesn't substitute). What Claude Code substitutes for an unset option is not yet
+verified in a released plugin; the guard covers both cases.
+
+The user's *default* pattern is not a `userConfig` value: `userConfig` is per plugin, stored
+in Claude Code's settings and removed on uninstall. It lives in `~/.config/plugin-data.env`
+([overlay.md](overlay.md#choosing-a-pattern)).
 
 ## Rules this adds to the audit
 

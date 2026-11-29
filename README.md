@@ -39,6 +39,7 @@ This repository is also an installable plugin, `public-private-overlay`:
 | --- | --- |
 | `audit-plugins` | Audits every plugin across your marketplaces against this standard and Anthropic's guidance (leaked particulars and secrets, storage, overlay conformance, skill limits, version drift), then fixes them in batches you approve |
 | `check-guidance` | Maintainers: re-reads the Anthropic docs quoted in `sources/anthropic/`, reports what changed, and updates the standard to match |
+| `data-pattern` | Users: choose once where every plugin keeps your data (overlay, XDG, Anthropic's plugin folder, custom), recorded in `~/.config/plugin-data.env`; offers to move existing folders |
 | `setup` | Your marketplaces, repos root and a private list of personal terms |
 
 `sources/anthropic/` holds verbatim extracts of the Anthropic documentation this standard
@@ -113,11 +114,18 @@ Put a file on the wrong clock and the failure is predictable:
 
 Find the data folder in this order, and stop at the first match:
 
-1. `$<PLUGIN>_HOME`
-2. `$CLAUDE_USER_DATA/<plugin>/`
-3. `~/.claude-user-data/<plugin>/`, if `~/.claude-user-data` exists
-4. `${XDG_DATA_HOME:-~/.local/share}/claude-plugins/<plugin>/`, if that root exists
-5. `~/.claude-user-data/<plugin>/` (the default; the setup skill creates it)
+1. `$<PLUGIN>_HOME`: explicit override for this plugin
+2. the plugin's `userConfig` `data_dir`, if the user set one in Claude Code's install dialog
+3. `<PLUGIN>_DATA_DIR` in the preference file: this plugin, recorded
+4. `$CLAUDE_USER_DATA/<plugin>/`: a shared root from the environment
+5. the user's **default pattern**, `PLUGIN_DATA_PATTERN` in the preference file
+   (`overlay`, `xdg`, `anthropic` or `custom`; see [docs/overlay.md](docs/overlay.md#choosing-a-pattern))
+6. no preference recorded: `~/.claude-user-data/<plugin>/` if `~/.claude-user-data` exists,
+   `${XDG_DATA_HOME:-~/.local/share}/claude-plugins/<plugin>/` if that root exists,
+   else `~/.claude-user-data/<plugin>/` (the default; the setup skill creates it)
+
+The preference file is `${XDG_CONFIG_HOME:-~/.config}/plugin-data.env`, one per user, shared by
+every plugin and agent.
 
 Never the plugin install directory, and never the agent's own config directory. Full
 detail: [docs/overlay.md](docs/overlay.md).
